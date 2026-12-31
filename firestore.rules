@@ -1,0 +1,262 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // --- Validation Blueprints ---
+    function isValidTask(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.subject is string && data.subject.size() <= 80 &&
+        data.topic is string && data.topic.size() <= 120 &&
+        data.notes is string && data.notes.size() <= 2000 &&
+        isValidDateKey(data.scheduledDate) &&
+        data.startTimeMinutes is int && data.startTimeMinutes >= 0 && data.startTimeMinutes <= 1439 &&
+        data.endTimeMinutes is int && data.endTimeMinutes >= 0 && data.endTimeMinutes <= 1439 &&
+        data.plannedDurationMinutes is int && data.plannedDurationMinutes >= 1 && data.plannedDurationMinutes <= 1440 &&
+        data.actualSeconds is int && data.actualSeconds >= 0 && data.actualSeconds <= 8640000 &&
+        data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] &&
+        data.status in ['UPCOMING', 'IN_PROGRESS', 'COMPLETED', 'PENDING', 'OVERDUE'] &&
+        data.reminderMinutesBefore is int && data.reminderMinutesBefore >= -1 && data.reminderMinutesBefore <= 1440 &&
+        data.completedAtMillis is int && data.completedAtMillis >= 0 &&
+        data.createdAtMillis is int && data.createdAtMillis >= 0 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTimerSession(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.taskId is string && data.taskId.size() >= 1 && data.taskId.size() <= 128 &&
+        data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 160 &&
+        data.subject is string && data.subject.size() <= 80 &&
+        isValidDateKey(data.dateKey) &&
+        data.startedAtMillis is int && data.startedAtMillis > 0 &&
+        data.endedAtMillis is int && data.endedAtMillis >= data.startedAtMillis &&
+        data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+        data.pauseSegmentsCount is int && data.pauseSegmentsCount >= 0 && data.pauseSegmentsCount <= 500 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidActiveTimer(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.taskId is string && data.taskId.size() <= 128 &&
+        data.taskTitle is string && data.taskTitle.size() <= 160 &&
+        data.running is bool &&
+        data.paused is bool &&
+        data.sessionStartMillis is int && data.sessionStartMillis >= 0 &&
+        data.segmentStartMillis is int && data.segmentStartMillis >= 0 &&
+        data.accumulatedSeconds is int && data.accumulatedSeconds >= 0 && data.accumulatedSeconds <= 864000 &&
+        data.pauseCount is int && data.pauseCount >= 0 && data.pauseCount <= 500 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotificationHistory(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.taskId is string && data.taskId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+        data.type in ['REMINDER', 'OVERDUE', 'DAILY', 'COMPLETION', 'TEST', 'SNOOZED'] &&
+        data.sentAtMillis is int && data.sentAtMillis > 0 &&
+        data.actionTaken is string && data.actionTaken.size() <= 60 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.themeMode in ['LIGHT', 'DARK', 'SYSTEM'] &&
+        data.accentColor in ['LAVENDER', 'PASTEL_BLUE', 'SAGE_GREEN', 'MUTED_PEACH'] &&
+        data.notificationsEnabled is bool &&
+        data.defaultReminderMinutes is int && data.defaultReminderMinutes >= -1 && data.defaultReminderMinutes <= 1440 &&
+        data.soundEnabled is bool &&
+        data.dailyReminderEnabled is bool &&
+        data.dailyReminderHour is int && data.dailyReminderHour >= 0 && data.dailyReminderHour <= 23 &&
+        data.dailyReminderMinute is int && data.dailyReminderMinute >= 0 && data.dailyReminderMinute <= 59 &&
+        data.overdueRemindersEnabled is bool &&
+        data.completionNotificationsEnabled is bool &&
+        data.use24HourFormat is bool &&
+        data.dateFormat in ['YYYY_MM_DD', 'DD_MM_YYYY', 'MM_DD_YYYY'] &&
+        data.weekStartDay in ['MONDAY', 'SUNDAY'] &&
+        data.timezoneId is string && data.timezoneId.size() >= 1 && data.timezoneId.size() <= 80 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- User-Isolated Subcollections ---
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(taskId) &&
+          incoming().keys().hasAll([
+            'userId', 'title', 'subject', 'topic', 'notes', 'scheduledDate',
+            'startTimeMinutes', 'endTimeMinutes', 'plannedDurationMinutes',
+            'actualSeconds', 'priority', 'status', 'reminderMinutesBefore',
+            'completedAtMillis', 'createdAtMillis', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'subject', 'topic', 'notes', 'scheduledDate',
+            'startTimeMinutes', 'endTimeMinutes', 'plannedDurationMinutes',
+            'actualSeconds', 'priority', 'status', 'reminderMinutesBefore',
+            'completedAtMillis', 'createdAtMillis', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidTask(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(taskId) &&
+          isValidTask(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().createdAtMillis == existing().createdAtMillis &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'subject', 'topic', 'notes', 'scheduledDate',
+            'startTimeMinutes', 'endTimeMinutes', 'plannedDurationMinutes',
+            'actualSeconds', 'priority', 'status', 'reminderMinutesBefore',
+            'completedAtMillis', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      match /timerSessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(sessionId) &&
+          incoming().keys().hasAll([
+            'userId', 'taskId', 'taskTitle', 'subject', 'dateKey',
+            'startedAtMillis', 'endedAtMillis', 'durationSeconds',
+            'pauseSegmentsCount', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'taskId', 'taskTitle', 'subject', 'dateKey',
+            'startedAtMillis', 'endedAtMillis', 'durationSeconds',
+            'pauseSegmentsCount', 'createdAt'
+          ]) &&
+          isValidTimerSession(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /activeTimer/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(docId) &&
+          incoming().keys().hasAll([
+            'userId', 'taskId', 'taskTitle', 'running', 'paused',
+            'sessionStartMillis', 'segmentStartMillis', 'accumulatedSeconds',
+            'pauseCount', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'taskId', 'taskTitle', 'running', 'paused',
+            'sessionStartMillis', 'segmentStartMillis', 'accumulatedSeconds',
+            'pauseCount', 'updatedAt'
+          ]) &&
+          isValidActiveTimer(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(docId) &&
+          isValidActiveTimer(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'taskId', 'taskTitle', 'running', 'paused',
+            'sessionStartMillis', 'segmentStartMillis', 'accumulatedSeconds',
+            'pauseCount', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /notificationHistory/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(entryId) &&
+          incoming().keys().hasAll([
+            'userId', 'taskId', 'title', 'body', 'type',
+            'sentAtMillis', 'actionTaken', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'taskId', 'title', 'body', 'type',
+            'sentAtMillis', 'actionTaken', 'createdAt'
+          ]) &&
+          isValidNotificationHistory(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(entryId) &&
+          isValidNotificationHistory(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['actionTaken']);
+
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      match /profile/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(docId) &&
+          incoming().keys().hasAll([
+            'userId', 'themeMode', 'accentColor', 'notificationsEnabled',
+            'defaultReminderMinutes', 'soundEnabled', 'dailyReminderEnabled',
+            'dailyReminderHour', 'dailyReminderMinute', 'overdueRemindersEnabled',
+            'completionNotificationsEnabled', 'use24HourFormat', 'dateFormat',
+            'weekStartDay', 'timezoneId', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'themeMode', 'accentColor', 'notificationsEnabled',
+            'defaultReminderMinutes', 'soundEnabled', 'dailyReminderEnabled',
+            'dailyReminderHour', 'dailyReminderMinute', 'overdueRemindersEnabled',
+            'completionNotificationsEnabled', 'use24HourFormat', 'dateFormat',
+            'weekStartDay', 'timezoneId', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidPreferences(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(docId) &&
+          isValidPreferences(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'themeMode', 'accentColor', 'notificationsEnabled',
+            'defaultReminderMinutes', 'soundEnabled', 'dailyReminderEnabled',
+            'dailyReminderHour', 'dailyReminderMinute', 'overdueRemindersEnabled',
+            'completionNotificationsEnabled', 'use24HourFormat', 'dateFormat',
+            'weekStartDay', 'timezoneId', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+    }
+  }
+}

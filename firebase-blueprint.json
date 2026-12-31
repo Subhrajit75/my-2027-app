@@ -1,0 +1,186 @@
+{
+  "entities": {
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "A user-owned scheduled task or study block with duration, priority, status, and reminder metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Task title (1-160 chars)." },
+        "subject": { "type": "string", "description": "Free-text subject or category (0-80 chars)." },
+        "topic": { "type": "string", "description": "Optional free-text topic (0-120 chars)." },
+        "notes": { "type": "string", "description": "Optional task notes (0-2000 chars)." },
+        "scheduledDate": { "type": "string", "description": "Local ISO date key YYYY-MM-DD." },
+        "startTimeMinutes": { "type": "integer", "description": "Scheduled start time in minutes since midnight (0-1439)." },
+        "endTimeMinutes": { "type": "integer", "description": "Scheduled end time in minutes since midnight (0-1439)." },
+        "plannedDurationMinutes": { "type": "integer", "description": "Planned duration in minutes (1-1440)." },
+        "actualSeconds": { "type": "integer", "description": "Sum of recorded timer session seconds." },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "status": { "type": "string", "enum": ["UPCOMING", "IN_PROGRESS", "COMPLETED", "PENDING", "OVERDUE"] },
+        "reminderMinutesBefore": { "type": "integer", "description": "Minutes before start to remind (-1 disables)." },
+        "completedAtMillis": { "type": "integer", "description": "Completion epoch millis or 0." },
+        "createdAtMillis": { "type": "integer", "description": "Creation epoch millis for sorting and export." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "title",
+        "subject",
+        "topic",
+        "notes",
+        "scheduledDate",
+        "startTimeMinutes",
+        "endTimeMinutes",
+        "plannedDurationMinutes",
+        "actualSeconds",
+        "priority",
+        "status",
+        "reminderMinutesBefore",
+        "completedAtMillis",
+        "createdAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TimerSession": {
+      "title": "TimerSession",
+      "description": "Recorded focus session generated from timestamp-accurate task timer tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "taskId": { "type": "string" },
+        "taskTitle": { "type": "string" },
+        "subject": { "type": "string" },
+        "dateKey": { "type": "string", "description": "Local ISO date key YYYY-MM-DD when the session began." },
+        "startedAtMillis": { "type": "integer" },
+        "endedAtMillis": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "pauseSegmentsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "taskId",
+        "taskTitle",
+        "subject",
+        "dateKey",
+        "startedAtMillis",
+        "endedAtMillis",
+        "durationSeconds",
+        "pauseSegmentsCount",
+        "createdAt"
+      ]
+    },
+    "ActiveTimerState": {
+      "title": "ActiveTimerState",
+      "description": "Single active timer state persisted across app restarts and device sync.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "taskId": { "type": "string" },
+        "taskTitle": { "type": "string" },
+        "running": { "type": "boolean" },
+        "paused": { "type": "boolean" },
+        "sessionStartMillis": { "type": "integer" },
+        "segmentStartMillis": { "type": "integer" },
+        "accumulatedSeconds": { "type": "integer" },
+        "pauseCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "taskId",
+        "taskTitle",
+        "running",
+        "paused",
+        "sessionStartMillis",
+        "segmentStartMillis",
+        "accumulatedSeconds",
+        "pauseCount",
+        "updatedAt"
+      ]
+    },
+    "NotificationHistoryEntry": {
+      "title": "NotificationHistoryEntry",
+      "description": "Log of delivered reminders, snoozes, overdue notices, and test notifications.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "taskId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string", "enum": ["REMINDER", "OVERDUE", "DAILY", "COMPLETION", "TEST", "SNOOZED"] },
+        "sentAtMillis": { "type": "integer" },
+        "actionTaken": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "taskId", "title", "body", "type", "sentAtMillis", "actionTaken", "createdAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "User appearance, notification, time format, and locale preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "themeMode": { "type": "string", "enum": ["LIGHT", "DARK", "SYSTEM"] },
+        "accentColor": { "type": "string", "enum": ["LAVENDER", "PASTEL_BLUE", "SAGE_GREEN", "MUTED_PEACH"] },
+        "notificationsEnabled": { "type": "boolean" },
+        "defaultReminderMinutes": { "type": "integer" },
+        "soundEnabled": { "type": "boolean" },
+        "dailyReminderEnabled": { "type": "boolean" },
+        "dailyReminderHour": { "type": "integer" },
+        "dailyReminderMinute": { "type": "integer" },
+        "overdueRemindersEnabled": { "type": "boolean" },
+        "completionNotificationsEnabled": { "type": "boolean" },
+        "use24HourFormat": { "type": "boolean" },
+        "dateFormat": { "type": "string", "enum": ["YYYY_MM_DD", "DD_MM_YYYY", "MM_DD_YYYY"] },
+        "weekStartDay": { "type": "string", "enum": ["MONDAY", "SUNDAY"] },
+        "timezoneId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "themeMode",
+        "accentColor",
+        "notificationsEnabled",
+        "defaultReminderMinutes",
+        "soundEnabled",
+        "dailyReminderEnabled",
+        "dailyReminderHour",
+        "dailyReminderMinute",
+        "overdueRemindersEnabled",
+        "completionNotificationsEnabled",
+        "use24HourFormat",
+        "dateFormat",
+        "weekStartDay",
+        "timezoneId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "User-owned tasks and study blocks."
+    },
+    "/users/{userId}/timerSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TimerSession" },
+      "description": "Recorded timer focus sessions belonging to the user."
+    },
+    "/users/{userId}/activeTimer/{docId}": {
+      "schema": { "$ref": "#/entities/ActiveTimerState" },
+      "description": "Active timer checkpoint document for persistence across restarts."
+    },
+    "/users/{userId}/notificationHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/NotificationHistoryEntry" },
+      "description": "User notification delivery history."
+    },
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User preferences document stored under doc ID prefs."
+    }
+  }
+}
